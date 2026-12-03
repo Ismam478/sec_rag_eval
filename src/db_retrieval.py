@@ -10,8 +10,8 @@ def retrieve_parent_text(user_query: str, top_k: int = 9):
     Takes an incoming text string from a user, embeds it, queries Chroma for the most similar small sentence vectors, bridges those vector hits back to full parent paragraphs using metadata IDs, and returns the full contexts.
     """
 
-    chroma_client = chromadb.PersistentClient(path="./db/local_chroma_db")
-    child_collection =  chroma_client.get_or_create_collection("Child_Collection")
+    chroma_client = chromadb.PersistentClient(path="./chroma_db")
+    child_collection =  chroma_client.get_collection("Child_Collection")
 
     open_ai = OpenAI()
 
@@ -44,6 +44,12 @@ def retrieve_parent_text(user_query: str, top_k: int = 9):
         seen_texts.add(parent_id)
         parent_data = parent_store[parent_id]
 
-        retrieved_text.append({'text': parent_data["text"], 'page_number': parent_data["page_number"]})
+        retrieved_text.append({'text': parent_data["text"], 'page_number': parent_data["page_number"], 'type': parent_data["type"]})
 
-    return retrieved_text
+    return retrieved_text[:5]
+
+
+if __name__ == "__main__":
+    user_query = input("Enter your query: ")
+    retrieved_text = retrieve_parent_text(user_query)
+    print(retrieved_text)

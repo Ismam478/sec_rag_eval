@@ -1,3 +1,4 @@
+import os
 import chromadb
 from openai import OpenAI
 import uuid
@@ -8,30 +9,60 @@ from unstructured.chunking.title import chunk_by_title
 
 load_dotenv(find_dotenv(), override=True)
 
+def table_summarizer(table_text_as_html:str):
+    """
+    Summarizes a table given its HTML representation.
+    """
+
+    client = OpenAI()
+
+    prompt = f"""
+    You are a helpful assistant that summarizes tables. 
+    Given the following table in HTML format, provide a concise summary of the table's content. 
+    Write 2–4 sentences saying what the table reports: topic, periods, units, and the row and column labels, copied exactly as written. Don't list many numbers and don't add anything that isn't in the table.  
+    Provide your summary in clear and concise language.
+
+    Table HTML:
+    {table_text_as_html}
+    """
+
+    response = client.chat.completions.create(
+        model="gpt-4o-mini",
+        messages=[
+            {"role": "system", "content": "You are a helpful assistant."},
+            {"role": "user", "content": prompt}
+        ],
+        temperature=0,
+        max_tokens=300
+    )
+
+    summary = response.choices[0].message.content.strip()
+    
+    return summary
+
 def dicts_to_elements_chunks(list_of_dict):
     """
     Converts a list of dictionaries to Unstructured elements and then chunks them by title.
     """
 
     elements = elements_from_dicts(list_of_dict)
-    cleaned_elements = chunk_by_title(
+    cleaned_elements_chunk = chunk_by_title(
         elements,
         multipage_sections = True,
         combine_text_under_n_chars = 500,
         max_characters = 1500
     )
 
-    return cleaned_elements
+    return cleaned_elements_chunk
 
 
-
-def push_parent_child_raw(unstructured_chunks):
+def push_parent_child_raw(cleaned_elements_chunk):
     """
     Splits semantic chunks into sentence-level children, embeds the children, 
     and links them back to the full parent text.
     """
-
-    chroma_client = chromadb.PersistentClient(path="./db/local_chroma_db")
+    
+    chroma_client = chromadb.PersistentClient(path="./chroma_db")
     child_collection =  chroma_client.get_or_create_collection("Child_Collection")
 
     open_ai = OpenAI()
@@ -43,18 +74,30 @@ def push_parent_child_raw(unstructured_chunks):
     c_metadatas = []
     c_embeddings = []
 
-    for chunk in unstructured_chunks:
+    for chunk in cleaned_elements_chunk:
+        chunk = chunk.to_dict()
         parent_id = str(uuid.uuid4())
-        parent_text = chunk.text
 
-        parent_store[parent_id] = {
-            "text" : parent_text,
-            "page_number" : chunk.metadata.page_number or 0,
-            "file_name" : chunk.metadata.filename or "unknown"
-        }
-
-        child_sentences = parent_text.split(". ")
+        if chunk["type"] in ("Table", "TableChunk"):
+            parent_text = chunk["metadata"]["text_as_html"] or ""
+            child_sentences = table_summarizer(parent_text).split(". ")
+            parent_store[parent_id] = {
+                "type": "Table",
+                "text" : parent_text,
+                "page_number" : chunk["metadata"]["page_number"] or 0,
+                "file_name" : chunk["metadata"]["filename"] or "unknown"
+            }
         
+        else:
+            parent_text = chunk["text"]
+            child_sentences = parent_text.split(". ")
+
+            parent_store[parent_id] = {
+                "type": "Text",
+                "text" : parent_text,
+                "page_number" : chunk["metadata"]["page_number"] or 0,
+                "file_name" : chunk["metadata"]["filename"] or "unknown"
+            }
 
         for sentence in child_sentences:
             clean_sentence = sentence.strip()
