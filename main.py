@@ -9,7 +9,7 @@ from dotenv import load_dotenv, find_dotenv
 load_dotenv(find_dotenv(), override=True)
 
 here = Path(__file__).parent
-FILE_PATH = here / "data" / "roadmap.pdf"
+FILE_PATH = here / "data" / "apple_10_k_file.pdf"
 
 SYSTEM_PROMPT = """You answer questions about a single document, using only the excerpts given in the user message.
 

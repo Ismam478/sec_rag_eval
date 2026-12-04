@@ -9,31 +9,39 @@ from unstructured.chunking.title import chunk_by_title
 
 load_dotenv(find_dotenv(), override=True)
 
-def table_summarizer(table_text_as_html:str):
+def table_summarizer(table_text_as_html:str, context: str = "", page: int | None = None):
     """
     Summarizes a table given its HTML representation.
     """
 
     client = OpenAI()
 
-    prompt = f"""
-    You are a helpful assistant that summarizes tables. 
-    Given the following table in HTML format, provide a concise summary of the table's content. 
-    Write 2–4 sentences saying what the table reports: topic, periods, units, and the row and column labels, copied exactly as written. Don't list many numbers and don't add anything that isn't in the table.  
-    Provide your summary in clear and concise language.
+    prompt = f"""Text just before the table (it may contain the table's title or units):
+    <context>
+    {context[-400:]}
+    </context>
 
-    Table HTML:
+    <table page="{page}">
     {table_text_as_html}
-    """
+    </table>
+
+    Write the description in exactly this format:
+    Title: one line saying what the table reports.
+    Period and units: the dates or periods and the units (for example "fiscal 2025 and 2024, dollars in millions").
+    Rows: the row labels, copied exactly as written (at most 15; add "and N more" if there are more).
+    Columns: the column labels, copied exactly as written.
+    Questions: three short questions this table can answer, using the same labels.
+
+    Do not copy numbers from the cells. If something is not stated, write "not stated" instead of guessing."""
 
     response = client.chat.completions.create(
         model="gpt-4o-mini",
         messages=[
-            {"role": "system", "content": "You are a helpful assistant."},
+            {"role": "system", "content": "You write search descriptions for tables. Your description is stored in a search index. Later, people ask questions, and your text decides whether this table is found. Use only what appears in the table or the context."},
             {"role": "user", "content": prompt}
         ],
         temperature=0,
-        max_tokens=300
+        max_tokens=500
     )
 
     summary = response.choices[0].message.content.strip()
@@ -74,13 +82,16 @@ def push_parent_child_raw(cleaned_elements_chunk):
     c_metadatas = []
     c_embeddings = []
 
+    previous_text = []
+
     for chunk in cleaned_elements_chunk:
         chunk = chunk.to_dict()
         parent_id = str(uuid.uuid4())
 
         if chunk["type"] in ("Table", "TableChunk"):
             parent_text = chunk["metadata"]["text_as_html"] or ""
-            child_sentences = table_summarizer(parent_text).split(". ")
+            child_sentences = [table_summarizer(parent_text, previous_text[-1] if previous_text else "", chunk["metadata"]["page_number"])]
+            child_type = "Table"
             parent_store[parent_id] = {
                 "type": "Table",
                 "text" : parent_text,
@@ -90,7 +101,9 @@ def push_parent_child_raw(cleaned_elements_chunk):
         
         else:
             parent_text = chunk["text"]
+            previous_text.append(parent_text)
             child_sentences = parent_text.split(". ")
+            child_type = "Text"
 
             parent_store[parent_id] = {
                 "type": "Text",
@@ -112,7 +125,7 @@ def push_parent_child_raw(cleaned_elements_chunk):
 
             c_ids.append(str(uuid.uuid4()))
             c_documents.append(clean_sentence)
-            c_metadatas.append({"parent_id" : parent_id})
+            c_metadatas.append({"parent_id" : parent_id, "child_type": child_type})
             c_embeddings.append(response.data[0].embedding)
 
     child_collection.add(

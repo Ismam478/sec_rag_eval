@@ -5,6 +5,28 @@ from dotenv import load_dotenv, find_dotenv
 
 load_dotenv(find_dotenv(), override=True)
 
+def parent_docs(results: str, parent_store, limit):
+    retrieved_texts = []
+    seen_texts = set()
+
+    for i in range(len(results["ids"][0])):
+        child_text = results["documents"][0][i]
+        parent_id = results["metadatas"][0][i]["parent_id"]
+        distance = results["distances"][0][i]
+
+        if parent_id in seen_texts:
+            continue
+
+        seen_texts.add(parent_id)
+        parent_data = parent_store[parent_id]
+
+        retrieved_texts.append({'text': parent_data["text"], 'page_number': parent_data["page_number"], 'type': parent_data["type"]})
+
+        if len(retrieved_texts) >= limit:
+            break
+
+    return retrieved_texts
+
 def retrieve_parent_text(user_query: str, top_k: int = 9):
     """
     Takes an incoming text string from a user, embeds it, queries Chroma for the most similar small sentence vectors, bridges those vector hits back to full parent paragraphs using metadata IDs, and returns the full contexts.
@@ -25,29 +47,24 @@ def retrieve_parent_text(user_query: str, top_k: int = 9):
 
     query_vector = response.data[0].embedding
 
-    results = child_collection.query(
+    text_results = child_collection.query(
         query_embeddings=[query_vector],
-        n_results=top_k
+        n_results=top_k,
+        where={"child_type": "Text"}
     )
 
-    retrieved_text = []
-    seen_texts = set()
+    table_results = child_collection.query(
+        query_embeddings=[query_vector],
+        n_results=top_k,
+        where={"child_type": "Table"}
+    )
 
-    for i in range(len(results["ids"][0])):
-        child_text = results["documents"][0][i]
-        parent_id = results["metadatas"][0][i]["parent_id"]
-        distance = results["distances"][0][i]
+    text_result_docs = parent_docs(text_results, parent_store, 3)
+    table_result_docs = parent_docs(table_results, parent_store, 2)
 
-        if parent_id in seen_texts:
-            continue
+    retrieved_texts = text_result_docs + table_result_docs
 
-        seen_texts.add(parent_id)
-        parent_data = parent_store[parent_id]
-
-        retrieved_text.append({'text': parent_data["text"], 'page_number': parent_data["page_number"], 'type': parent_data["type"]})
-
-    return retrieved_text[:5]
-
+    return retrieved_texts
 
 if __name__ == "__main__":
     user_query = input("Enter your query: ")
