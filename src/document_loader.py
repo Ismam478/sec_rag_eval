@@ -4,7 +4,7 @@ from pathlib import Path
 
 
 here = Path(__file__).parent
-FILE_PATH = here.parent / "data" / "roadmap.pdf"
+FILE_PATH = here.parent / "data" / "apple_10_k_file.pdf"
 
 def load_document(file_path:str):
     """

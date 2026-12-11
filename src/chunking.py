@@ -1,4 +1,3 @@
-import os
 import chromadb
 from openai import OpenAI
 import uuid
@@ -26,13 +25,14 @@ def table_summarizer(table_text_as_html:str, context: str = "", page: int | None
     </table>
 
     Write the description in exactly this format:
-    Title: one line saying what the table reports.
-    Period and units: the dates or periods and the units (for example "fiscal 2025 and 2024, dollars in millions").
-    Rows: the row labels, copied exactly as written (at most 15; add "and N more" if there are more).
-    Columns: the column labels, copied exactly as written.
-    Questions: three short questions this table can answer, using the same labels.
-
-    Do not copy numbers from the cells. If something is not stated, write "not stated" instead of guessing."""
+    What it is: one plain sentence saying what this table shows and what it is used for
+    (for example: "Apple's cash flow statement: cash coming in and going out from operating, investing and financing activities").
+    Years and units: the fiscal years shown in the columns, and the units.
+    Main items: the 8 to 10 most important row names, written out in full. Never write "and more".
+    Also contains: any other notable items in the table, such as supplemental disclosures.
+    Questions: five to eight short questions a reader might ask that this table answers,
+    covering different parts of the table (top, middle and bottom).
+    Do not copy numbers from the cells"""
 
     response = client.chat.completions.create(
         model="gpt-4o-mini",
@@ -71,7 +71,7 @@ def push_parent_child_raw(cleaned_elements_chunk):
     """
     
     chroma_client = chromadb.PersistentClient(path="./chroma_db")
-    child_collection =  chroma_client.get_or_create_collection("Child_Collection")
+    child_collection =  chroma_client.create_collection("Child_Collection")
 
     open_ai = OpenAI()
 
