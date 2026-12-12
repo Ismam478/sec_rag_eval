@@ -36,7 +36,7 @@ def response_from_retrieved_text(retrieved_text, user_query):
     )
 
     ai_response = client.chat.completions.create(
-        model="gpt-5-nano",
+        model="gpt-6-luna",
         messages=[
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": f"<excerpts>\n{context}\n</excerpts>\n\n<question>\n{user_query}\n</question>"},
