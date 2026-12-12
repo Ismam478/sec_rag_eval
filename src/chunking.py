@@ -69,9 +69,12 @@ def push_parent_child_raw(cleaned_elements_chunk):
     Splits semantic chunks into sentence-level children, embeds the children, 
     and links them back to the full parent text.
     """
-    
-    chroma_client = chromadb.PersistentClient(path="./chroma_db")
-    child_collection =  chroma_client.create_collection("Child_Collection")
+    try:
+        chroma_client = chromadb.PersistentClient(path="./chroma_db")
+        child_collection =  chroma_client.create_collection("Child_Collection")
+    except Exception as e:
+        print("Collection already exists. To create a new one, delete the existing collection.")
+        
 
     open_ai = OpenAI()
 
